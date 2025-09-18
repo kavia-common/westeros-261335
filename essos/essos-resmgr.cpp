@@ -39,14 +39,14 @@
 #include "essos-resmgr.h"
 
 
-#define INT_FATAL(FORMAT, ...)      essrm_printf(0, "Essos Fatal: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_ERROR(FORMAT, ...)      essrm_printf(0, "Essos Error: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_WARNING(FORMAT, ...)    essrm_printf(1, "Essos Warnig: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_INFO(FORMAT, ...)       essrm_printf(2, "Essos Info: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_DEBUG(FORMAT, ...)      essrm_printf(3, "Essos Debug: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_TRACE1(FORMAT, ...)     essrm_printf(4, "Essos Trace: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_TRACE2(FORMAT, ...)     essrm_printf(5, "Essos Trace: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
-#define INT_TRACE3(FORMAT, ...)     essrm_printf(6, "Essos Trace: %s:%d " FORMAT "\n", __FILE__, __LINE__, __VA_ARGS__)
+#define INT_FATAL(FORMAT, ...)      essrm_printf(0, "Essos Fatal: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_ERROR(FORMAT, ...)      essrm_printf(0, "Essos Error: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_WARNING(FORMAT, ...)    essrm_printf(1, "Essos Warnig: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_INFO(FORMAT, ...)       essrm_printf(2, "Essos Info: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_DEBUG(FORMAT, ...)      essrm_printf(3, "Essos Debug: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_TRACE1(FORMAT, ...)     essrm_printf(4, "Essos Trace: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_TRACE2(FORMAT, ...)     essrm_printf(5, "Essos Trace: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
+#define INT_TRACE3(FORMAT, ...)     essrm_printf(6, "Essos Trace: %s:%d " FORMAT "\n", __FILE__, __LINE__, ##__VA_ARGS__)
 
 #define FATAL(...)                  INT_FATAL(__VA_ARGS__, "")
 #define ERROR(...)                  INT_ERROR(__VA_ARGS__, "")
@@ -71,14 +71,24 @@
 
 static int gLogLevel= 2;
 
+#define SHOW_TASK_ID 1
+#ifdef SHOW_TASK_ID
+#include <sys/syscall.h>
+#endif
+
 static void essrm_printf( int level, const char *fmt, ... )
 {
    if ( level <= gLogLevel )
    {
+#ifdef SHOW_TASK_ID
+      pid_t tid= syscall(SYS_gettid);
+      fprintf( stderr, "[%lu] ", (unsigned long)tid );
+#endif
       va_list argptr;
       va_start( argptr, fmt );
       vfprintf( stderr, fmt, argptr );
       va_end( argptr );
+      fflush( stderr );
    }
 }
 

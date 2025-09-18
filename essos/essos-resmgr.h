@@ -204,6 +204,13 @@ void EssRMgrDestroy( EssRMgr *rm );
 bool EssRMgrGetPolicyPriorityTie( EssRMgr *rm );
 
 /**
+ * EssRMgrGetBlackListState
+ *
+ * Get the state of the blacklist for the specified application.
+ */
+bool EssRMgrGetBlackListState( EssRMgr *rm );
+
+/**
  * EssRMgrGetAVState
  *
  * Get aggregate AV state.  Specified as value from the enum EssRMgrResState

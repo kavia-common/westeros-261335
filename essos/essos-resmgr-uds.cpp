@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <map>
 #include <string>
+#include <signal.h>
 
 #define ESSRMGR_SERVER_NAME "resource"
 
@@ -170,6 +171,7 @@ typedef enum _EssRMgrValue
    EssRMgrValue_policy_tie= 5,
    EssRMgrValue_policy_abortUnauthorized= 6,
    EssRMgrValue_policy_revokeTimeout= 7,
+   EssRMgrValue_blacklistState= 8,
 } EssRMgrValue;
 
 typedef struct _EssRMgrRequestInfo
@@ -1142,12 +1144,31 @@ static void *essRMResourceConnectionThread( void *arg )
                            case EssRMgrValue_policy_tie:
                               {
                                  value1= server->state->base.requesterWinsPriorityTie;
+                                 if(value1 == false) {
+                                    ERROR("requesterWinsPriorityTie is false");
+                                 }
                               }
                               break;
+                           case EssRMgrValue_blacklistState:
+                              {
+                                 // Walk the blacklist map and see if this AppID is present
+                                 if( essRMgrAppIdAuthorized( conn, conn->appId ) )
+                                 {
+                                    value1= 0; // Not in blacklist
+                                 }
+                                 else
+                                 {
+                                    value1= 1; // In blacklist
+                                 }
+                              }
+                             break;
                            case EssRMgrValue_policy_revokeTimeout:
                               {
                                  value1= server->state->base.timeoutMS;
                               }
+                              break;
+                           default:
+                              ERROR("unsupported valueId: %d", valueId);
                               break;
                         }
                         essRMSendGetValueResponse( conn, requestId, valueId, value1, value2, value3);
@@ -2646,7 +2667,8 @@ static bool essRMSendGetValueClientConnection( EssRMgrClientConnection *conn, Es
             break;
          case EssRMgrValue_aggregateState:
          case EssRMgrValue_policy_tie:
-            break;
+         case EssRMgrValue_blacklistState:
+           break;
          default:
             ERROR("bad value id: %d", valueId);
             break;
@@ -2900,6 +2922,67 @@ bool EssRMgrGetPolicyPriorityTie( EssRMgr *rm )
       timeoutMS= rm->conn->timeoutMS;
 
       result= essRMSendGetValueClientConnection( rm->conn, info, EssRMgrValue_policy_tie );
+      pthread_mutex_unlock( &rm->mutex );
+      if ( result )
+      {
+         essRMWaitResponseClientConnection( rm->conn, timeoutMS, info );
+
+         value= info->value1;
+         if(value == false) {
+            ERROR("Policy priority tie is FALSE");
+         }
+      }
+   }
+
+exit:
+   if ( info )
+   {
+      sem_destroy( &info->semComplete );
+      free( info );
+   }
+
+   return value;
+}
+
+bool EssRMgrGetBlackListState( EssRMgr *rm )
+{
+   bool result= false;
+   bool value= false;
+   EssRMgrRequestInfo *info= 0;
+   int rc;
+   int timeoutMS;
+
+   if ( rm && rm->conn )
+   {
+      pthread_mutex_lock( &rm->mutex );
+      if ( !rm->conn )
+      {
+         pthread_mutex_unlock( &rm->mutex );
+         goto exit;
+      }
+
+      info= (EssRMgrRequestInfo*)calloc( 1, sizeof(EssRMgrRequestInfo));
+      if ( !info )
+      {
+         ERROR("no memory for request");
+         pthread_mutex_unlock( &rm->mutex );
+         goto exit;
+      }
+
+      rc= sem_init( &info->semComplete, 0, 0 );
+      if ( rc )
+      {
+         ERROR("failed to create semComplete for request: %d error %d", rc, errno);
+         pthread_mutex_unlock( &rm->mutex );
+         goto exit;
+      }
+
+      info->waitForever= true;
+      info->requestId= rm->nextRequestId++;
+      rm->requests.push_back( info );
+      timeoutMS= rm->conn->timeoutMS;
+
+      result= essRMSendGetValueClientConnection( rm->conn, info, EssRMgrValue_blacklistState );
       pthread_mutex_unlock( &rm->mutex );
       if ( result )
       {
@@ -3346,12 +3429,18 @@ bool EssRMgrRequestResource( EssRMgr *rm, int type, EssRMgrRequest *req )
             sem_post( &info->semConfirm );
             if ( info->result == ESSRMGR_NOT_AUTHORIZED )
             {
+               ERROR("erm resource request denied: not authorized");
                if ( rm->conn->unauthorizedRequestsAbort )
                {
-                  ERROR("erm resource request denied: not authorized: aborting");
+#ifdef UNAUTHORIZED_REQUESTS_ABORT
+                  ERROR("erm resource request denied: aborting process");
+                  // kill the process to avoid core dump.
+                  raise(9);
+#else
+                  WARN("erm unauthorizedRequestsAbort policy set, but UNAUTHORIZED_REQUESTS_ABORT not defined - asserting");
                   assert( false );
+#endif
                }
-               ERROR("erm resource request denied: not authorized");
                result= false;
             }
          }
@@ -3583,6 +3672,10 @@ static bool essRMgrAppIdAuthorized( EssRMgrResourceConnection *conn, char *appId
       }
    }
    DEBUG("check appid(%s), authorized: %d", appId, result);
+   if ( !result )
+   {
+       ERROR("essRMgrAppIdAuthorized : request from unauthorized appid(%s)", appId);
+   }
    return result;
 }
 
@@ -3615,7 +3708,7 @@ static void essRMgrRevokeAll( EssRMgrResourceConnection *conn, char *appId )
            !strcmp( state->base.frontEnd[i].connOwner->appId, appId ) )
       {
          DEBUG("revoke front end %d", i);
-         essRMRevokeResource( conn, state->base.videoDecoder[i].type, i, false );
+         essRMRevokeResource( conn, state->base.frontEnd[i].type, i, false );
       }
    }
    for( int i= 0; i < state->base.numSVPAllocators; ++i )
@@ -3624,7 +3717,7 @@ static void essRMgrRevokeAll( EssRMgrResourceConnection *conn, char *appId )
            !strcmp( state->base.svpAlloc[i].connOwner->appId, appId ) )
       {
          DEBUG("revoke svpa %d", i);
-         essRMRevokeResource( conn, state->base.videoDecoder[i].type, i, false );
+         essRMRevokeResource( conn, state->base.svpAlloc[i].type, i, false );
       }
    }
    DEBUG("done revoke all resources for appId (%s)", appId);

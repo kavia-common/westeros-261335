@@ -329,6 +329,15 @@ bool EssRMgrGetPolicyPriorityTie( EssRMgr *rm )
    return policyValue;
 }
 
+bool EssRMgrGetBlackListState( EsssRMgr *rm )
+{
+   bool result= false;
+
+   WARNING("erm: shm does not support black list");
+
+   return result;
+}
+
 bool EssRMgrGetAVState( EssRMgr *rm, int *state )
 {
    bool result= false;
