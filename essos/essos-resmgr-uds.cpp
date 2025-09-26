@@ -3437,7 +3437,7 @@ bool EssRMgrRequestResource( EssRMgr *rm, int type, EssRMgrRequest *req )
                   // kill the process to avoid core dump.
                   raise(9);
 #else
-                  WARN("erm unauthorizedRequestsAbort policy set, but UNAUTHORIZED_REQUESTS_ABORT not defined - asserting");
+                  WARNING("erm unauthorizedRequestsAbort policy set, but UNAUTHORIZED_REQUESTS_ABORT not defined - asserting");
                   assert( false );
 #endif
                }
