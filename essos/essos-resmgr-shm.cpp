@@ -329,7 +329,7 @@ bool EssRMgrGetPolicyPriorityTie( EssRMgr *rm )
    return policyValue;
 }
 
-bool EssRMgrGetBlackListState( EsssRMgr *rm )
+bool EssRMgrGetBlackListState( EssRMgr *rm )
 {
    bool result= false;
 
