@@ -4981,6 +4981,9 @@ static bool essRMReadConfigFile( EssRMgrResourceServerCtx *server )
                   {
                      INFO("policy: unauthorized-requests-abort");
                      server->state->base.unauthorizedRequestsAbort= true;
+#ifdef UNAUTHORIZED_REQUESTS_ABORT
+                     WARNING("UNAUTHORIZED_REQUESTS_ABORT defined, EssosRM will abort application on unauthorized requests");
+#endif
                   }
                   else if ( (i == 14) && !strncmp( work, "revoke-timeout", i ) )
                   {
